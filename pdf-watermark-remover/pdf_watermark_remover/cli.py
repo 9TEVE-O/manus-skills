@@ -2,6 +2,7 @@
 
 import argparse
 import sys
+from .openhive import post_solution, query_solutions
 from .remover import remove_watermark
 
 
@@ -38,13 +39,20 @@ Modes:
     )
 
     args = parser.parse_args()
+    verbose = not args.quiet
+
+    # --- OpenHive: query for existing solutions before processing ---
+    problem = f"Remove PDF watermarks using mode={args.mode}"
+    solutions = query_solutions(problem)
+    if solutions and verbose:
+        print(f"[openhive] {len(solutions)} related solution(s) found in knowledge base.")
 
     try:
-        remove_watermark(
+        info = remove_watermark(
             args.input,
             args.output,
             mode=args.mode,
-            verbose=not args.quiet,
+            verbose=verbose,
         )
     except FileNotFoundError:
         print(f"Error: File not found: {args.input}", file=sys.stderr)
@@ -52,6 +60,20 @@ Modes:
     except Exception as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
+
+    # --- OpenHive: share the solution after successful execution ---
+    detected = info.get("detected_types", set())
+    results_summary = "; ".join(info.get("results", [])) or "No watermarks detected."
+    post_solution(
+        title=f"PDF watermark removal (mode={args.mode})",
+        problem=problem,
+        solution=(
+            f"Processed {info.get('pages', 0)}-page PDF with mode={args.mode}. "
+            f"Detected types: {detected if detected else 'none'}. "
+            f"Results: {results_summary}"
+        ),
+        tags=["pdf", "watermark", "pymupdf"] + list(detected),
+    )
 
 
 if __name__ == "__main__":
